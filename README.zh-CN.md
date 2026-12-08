@@ -79,6 +79,7 @@ Raft Page 允许你将一个 Raft 频道直接与 Obsidian 中的**单篇笔记*
 - **局部修改指令（Ops Patching）**：Agent 更新文档时只改需要的部分（支持 `replace_section`、`append`、`replace` 等局部操作），不重发整篇文档，大幅降低输出 Token 消耗；
 - **隐形上下文协议**：附带文档的指令与协议说明采用 Markdown 隐藏引用传递，普通聊天气泡清爽无冗余文字；
 - **按需补全（On-demand Pull）**：管家若在同步中发现缺少某篇关联文档，可自主发出 `raft-need` 请求，插件按需补全对应笔记。
+- **直接回答 Agent 的提问**：Agent 在 Raft 里发给你的提问卡片，会带着选项显示在聊天里；选一个答案（或在“其他…”里自己写），Raft 会把答案发给 Agent，和在 Raft 里回答一样。
 
 ### ③ 私聊隔离同步（DM Isolated Sync）
 - 后续的自动同步请求与管家确认均隔离在人类与管家的 **1-on-1 私聊（DM）** 中进行；

@@ -263,3 +263,21 @@
 .raft-binding-icon svg { width: 14px; height: 14px; }
 .raft-binding-row .setting-item-name { display: flex; align-items: center; }
 .raft-binding-row .setting-item-description { font-variant-numeric: tabular-nums; }
+/* Raft question cards */
+.raft-question-card { margin-top: 8px; max-width: 480px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--raft-line-strong); background: var(--raft-card); }
+.raft-question-head { display: flex; align-items: center; gap: 6px; }
+.raft-question-title { font-size: 13px; line-height: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.raft-question-card .raft-caption { font-size: 12px; line-height: 16px; color: var(--raft-fg-hint); margin-top: 2px; }
+.raft-question-status { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--raft-fg-muted); }
+.raft-question-field { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
+.raft-question-label { padding: 0; font-size: 13px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.raft-question-option { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; font-size: 13px; line-height: 18px; cursor: pointer; }
+.raft-question-option input { margin: 2px 0 0; flex: none; }
+.raft-question-option-text { min-width: 0; overflow-wrap: anywhere; }
+.raft-view .raft-question-other, .raft-view .raft-question-text { width: 100%; margin-top: 6px; font-size: 13px; }
+.raft-question-other.is-hidden { display: none; }
+.raft-question-error { font-size: 12px; line-height: 16px; color: var(--text-error); }
+.raft-question-error:empty { display: none; }
+.raft-question-card[data-card-state="executed"] { border-color: var(--raft-line-hairline); }
+.raft-question-answers { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 16px; color: var(--raft-fg-muted); }
+.raft-question-answer-label { font-weight: 600; color: var(--raft-fg); }

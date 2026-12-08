@@ -97,6 +97,7 @@ A note uses its own binding, otherwise the nearest bound folder above it. Openin
 - **Partial edits.** Agents change only what is needed (`append`, `replace_section`, `replace`) instead of resending the whole note.
 - **Hidden instructions.** When a note is attached, its edit details travel in a hidden Markdown line, so the message in Raft shows only your text and the file card.
 - **Notes on demand during sync.** If the steward needs another note from a bound folder, it asks with a `raft-need` block and Raft Page attaches it.
+- **Answer agents' questions here.** When an agent asks you a question card in Raft, it shows in the chat with its choices; pick an answer (or write your own under Other…) and Raft sends it to the agent, the same as answering in Raft.
 
 ### Sync stays in a direct message
 

@@ -507,3 +507,12 @@ test("an agent is added to an existing channel the way the web app does it", asy
   assert.match(h.requests[0].url, /\/api\/channels\/c9\/members$/);
   assert.deepEqual(h.requests[0].body, { agentId: "a1" });
 });
+
+test("a question card is answered the way the web app does it", async () => {
+  const h = harness([{ status: 200, json: { messageId: "m1", metadata: { state: "executed", executedByUserName: "paperhs" } } }]);
+  const metadata = await h.client.answerCard("m1", 2, { window: { selected: ["tue"] } });
+  assert.equal(metadata?.executedByUserName, "paperhs");
+  assert.equal(h.requests[0].method, "POST");
+  assert.match(h.requests[0].url, /\/api\/actions\/m1\/execute$/);
+  assert.deepEqual(h.requests[0].body, { expectedState: "prepared", expectedConfirmationVersion: 2, form: { window: { selected: ["tue"] } } });
+});

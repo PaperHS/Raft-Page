@@ -610,6 +610,18 @@ export class RaftClient {
     return normalizeSentMessage(payload);
   }
 
+  /**
+   * Answers a question card (or commits another action card) the way Raft web does. Raft refuses it when the card
+   * changed since it was read (expectedConfirmationVersion) or was already answered. Returns the card's new metadata.
+   */
+  async answerCard(messageId: string, confirmationVersion: number, form: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    const id = encodeURIComponent(requiredInput(messageId, "message ID"));
+    const payload = await this.authenticated("POST", `/api/actions/${id}/execute`,
+      { expectedState: "prepared", expectedConfirmationVersion: confirmationVersion, form });
+    const metadata = payload && typeof payload === "object" ? (payload as Record<string, unknown>).metadata : null;
+    return metadata && typeof metadata === "object" ? metadata as Record<string, unknown> : null;
+  }
+
   /** Every agent on the signed-in server, for picking who joins a new channel. */
   async serverAgents(): Promise<Agent[]> {
     return list(await this.authenticated("GET", "/api/agents"), "agents").map(normalizeAgent);

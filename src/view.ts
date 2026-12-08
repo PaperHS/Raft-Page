@@ -4,6 +4,7 @@ import { RaftClientError, type Member, type Message, type ThreadSummary } from '
 import { splitEditBlocks, splitNoteContext, type Proposal } from './documents';
 import { isSyncMessage } from './sync';
 import { isCustomAvatar, pixelAvatarUrl } from './avatar';
+import { OTHER, answerSummary, canAnswer, emptyValues, isConfirm, payload, problems, questionCard, type CardField, type FormValues, type QuestionCard } from './cards';
 
 export const VIEW_TYPE = 'raft-page';
 const PAGE_SIZE = 50;
@@ -1095,6 +1096,8 @@ export class RaftView extends ItemView {
       });
     }
     if (attachments.length) this.renderAttachments(main, attachments, token);
+    const question = questionCard(message);
+    if (question) this.renderQuestionCard(main, question, token);
     for (const proposal of proposals) this.renderProposal(main, proposal, token);
     for (const entry of this.plugin.undoable(message.id)) {
       const row = main.createDiv({ cls: 'raft-applied-row' });
@@ -1229,6 +1232,124 @@ export class RaftView extends ItemView {
       fragment.append(node.data.slice(last));
       node.replaceWith(fragment);
     }
+  }
+
+  /** A Raft question card: the questions with their choices, answered here the same as on Raft web. */
+  private renderQuestionCard(parent: HTMLElement, card: QuestionCard, token: number): void {
+    const box = parent.createDiv({ cls: 'raft-question-card', attr: { 'data-card-state': card.state } });
+    const head = box.createDiv({ cls: 'raft-question-head' });
+    setIcon(head.createSpan({ cls: 'raft-chip-icon', attr: { 'aria-hidden': 'true' } }), 'message-circle-question');
+    head.createSpan({ cls: 'raft-question-title', text: card.title });
+    if (card.reason) box.createDiv({ cls: 'raft-caption', text: card.reason });
+    const status = (text: string) => box.createDiv({ cls: 'raft-question-status', text });
+    if (card.state === 'executed') {
+      status(card.answeredBy ? `Answered by ${card.answeredBy}${card.answeredAt ? ` · ${formatTimestamp(new Date(card.answeredAt))}` : ''}` : 'Answered');
+      return;
+    }
+    if (card.state === 'withdrawn') { status('Withdrawn by the agent.'); return; }
+    const expired = card.state === 'expired' || (!!card.expiresAt && Date.parse(card.expiresAt) <= Date.now());
+    if (expired) { status('This question expired.'); return; }
+    if (card.state !== 'prepared') { status('Open this card in Raft to continue.'); return; }
+    if (!canAnswer(card, this.plugin.session?.userId)) {
+      status(card.addressee.kind === 'user' && card.addressee.handle ? `Waiting for @${card.addressee.handle.replace(/^@/, '')} to answer.` : 'Waiting for an answer.');
+      return;
+    }
+    const form = card.form;
+    const values: FormValues = emptyValues(form);
+    const errors = new Map<string, HTMLElement>();
+    const fieldsEl = box.createDiv({ cls: 'raft-question-fields' });
+    const confirm = isConfirm(form);
+    if (form.description) fieldsEl.createDiv({ cls: 'raft-caption', text: form.description });
+    if (!confirm) for (const item of form.fields) {
+      const error = this.renderCardField(fieldsEl, card.messageId, item, values);
+      errors.set(item.name, error);
+      // A fixed answer drops its old complaint; the rest are checked again on Answer.
+      const clear = () => error.setText('');
+      error.parentElement?.addEventListener('input', clear);
+      error.parentElement?.addEventListener('change', clear);
+    }
+    else {
+      const only = form.fields[0];
+      fieldsEl.createDiv({ cls: 'raft-question-label', text: only.label });
+      if (only.description) fieldsEl.createDiv({ cls: 'raft-caption', text: only.description });
+      errors.set(only.name, fieldsEl.createDiv({ cls: 'raft-question-error' }));
+    }
+    const actions = box.createDiv({ cls: 'raft-proposal-actions' });
+    const failure = box.createDiv({ cls: 'raft-question-error' });
+    const submitLabel = confirm && form.fields[0].type === 'Choice' ? form.fields[0].options[0].label : form.submitLabel;
+    const submit = this.button(actions, submitLabel, button => {
+      if (confirm && form.fields[0].type === 'Choice') values[form.fields[0].name] = { selected: [form.fields[0].options[0].value] };
+      const found = problems(form, values);
+      for (const [name, element] of errors) element.setText(found[name] ?? '');
+      failure.setText('');
+      if (Object.keys(found).length) return;
+      button.disabled = true;
+      button.setText('Sending…');
+      void this.plugin.client.answerCard(card.messageId, card.confirmationVersion, payload(form, values)).then(metadata => {
+        if (!this.isCurrent(token)) return;
+        const raw = (metadata?.executedByUserName ? metadata : null) as Record<string, unknown> | null;
+        box.empty();
+        box.setAttribute('data-card-state', 'executed');
+        const done = box.createDiv({ cls: 'raft-question-head' });
+        setIcon(done.createSpan({ cls: 'raft-chip-icon', attr: { 'aria-hidden': 'true' } }), 'check');
+        done.createSpan({ cls: 'raft-question-title', text: card.title });
+        box.createDiv({ cls: 'raft-question-status', text: `Answered by ${typeof raw?.executedByUserName === 'string' ? raw.executedByUserName : 'you'}. Raft sent your answer to the agent.` });
+        const sent = answerSummary(form, payload(form, values));
+        if (sent.length) {
+          const list = box.createEl('ul', { cls: 'raft-question-answers' });
+          for (const [label, answer] of sent) { const row = list.createEl('li'); row.createSpan({ cls: 'raft-question-answer-label', text: `${label} ` }); row.createSpan({ text: answer }); }
+        }
+      }).catch(cause => {
+        button.disabled = false;
+        button.setText(submitLabel);
+        if (!this.isCurrent(token)) return;
+        const status = cause && typeof cause === 'object' && 'status' in cause ? Number(cause.status) : undefined;
+        failure.setText(status === 409 || status === 422
+          ? 'This card changed or was already answered. Reopen the channel to see its current state.'
+          : this.errorText(cause, 'Could not send the answer.'));
+      });
+    });
+    submit.addClass('mod-cta');
+  }
+
+  /** One question: radio buttons or checkboxes (with Other…), or a text box. Returns its error line. */
+  private renderCardField(parent: HTMLElement, cardId: string, item: CardField, values: FormValues): HTMLElement {
+    const wrap = parent.createEl('fieldset', { cls: 'raft-question-field' });
+    wrap.createEl('legend', { cls: 'raft-question-label', text: item.label + (item.required ? '' : ' (optional)') });
+    if (item.description) wrap.createDiv({ cls: 'raft-caption', text: item.description });
+    if (item.type === 'Choice') {
+      const group = `raft-q-${cardId}-${item.name}`;
+      const choice = () => values[item.name] as { selected: string[]; other?: string };
+      const options = item.other ? [...item.options, { value: OTHER, label: item.other.label }] : item.options;
+      let otherInput: HTMLInputElement | null = null;
+      for (const option of options) {
+        const row = wrap.createEl('label', { cls: 'raft-question-option' });
+        const input = row.createEl('input', { attr: { type: item.multiple ? 'checkbox' : 'radio', name: group, value: option.value } });
+        const label = row.createDiv({ cls: 'raft-question-option-text' });
+        label.createSpan({ text: option.label });
+        if ('description' in option && option.description) label.createDiv({ cls: 'raft-caption', text: option.description });
+        input.addEventListener('change', () => {
+          const current = choice();
+          const selected = item.multiple
+            ? (input.checked ? [...current.selected, option.value] : current.selected.filter(value => value !== option.value))
+            : [option.value];
+          values[item.name] = { ...current, selected };
+          if (otherInput) otherInput.toggleClass('is-hidden', !selected.includes(OTHER));
+          if (option.value === OTHER && input.checked) otherInput?.focus();
+        });
+      }
+      if (item.other) {
+        otherInput = wrap.createEl('input', { cls: 'raft-question-other is-hidden', attr: { type: 'text', maxlength: String(item.other.maxLength), placeholder: item.other.placeholder ?? '' } });
+        const input = otherInput;
+        input.addEventListener('input', () => { values[item.name] = { ...choice(), other: input.value }; });
+      }
+    } else {
+      const area = item.type === 'TextArea'
+        ? wrap.createEl('textarea', { cls: 'raft-question-text', attr: { rows: '3', maxlength: String(item.maxLength), placeholder: item.placeholder ?? '' } })
+        : wrap.createEl('input', { cls: 'raft-question-text', attr: { type: 'text', maxlength: String(item.maxLength), placeholder: item.placeholder ?? '' } });
+      area.addEventListener('input', () => { values[item.name] = area.value; });
+    }
+    return wrap.createDiv({ cls: 'raft-question-error' });
   }
 
   private renderProposal(parent: HTMLElement, proposal: Proposal, token: number): void {
