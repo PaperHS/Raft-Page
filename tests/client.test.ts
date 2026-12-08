@@ -516,3 +516,8 @@ test("a question card is answered the way the web app does it", async () => {
   assert.match(h.requests[0].url, /\/api\/actions\/m1\/execute$/);
   assert.deepEqual(h.requests[0].body, { expectedState: "prepared", expectedConfirmationVersion: 2, form: { window: { selected: ["tue"] } } });
 });
+
+test("a refused request shows Raft's error code, not the body", async () => {
+  const h = harness([{ status: 400, json: { code: "INVALID_FORM", message: "secret details" } }]);
+  await assert.rejects(h.client.answerCard("m1", 1, {}), (error: Error) => error.message.includes("INVALID_FORM") && !error.message.includes("secret"));
+});

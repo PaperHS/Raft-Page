@@ -732,7 +732,11 @@ export class RaftClient {
       throw new RaftClientError("AUTH_EXPIRED", "Raft authentication failed or expired. Sign in again.", 401);
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new RaftClientError("HTTP_ERROR", `Raft request failed (HTTP ${response.status}).`, response.status);
+      // Only an error code (letters, digits, _ .) is shown; never the rest of the response body.
+      let body: Record<string, unknown> | null = null;
+      try { body = object(response.json) ?? null; } catch { body = null; }
+      const code = [body?.code, object(body?.error)?.code, body?.error].find(value => typeof value === "string" && /^[A-Za-z0-9_.]{2,64}$/.test(value));
+      throw new RaftClientError("HTTP_ERROR", `Raft request failed (HTTP ${response.status}${code ? `, ${code}` : ""}).`, response.status);
     }
     const envelope = object(response.json);
     if (envelope && (envelope.success === false || envelope.error != null)) return schemaError();

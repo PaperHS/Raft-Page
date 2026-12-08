@@ -26,9 +26,9 @@ test('reads a question card from actionMetadata, using the questions when Raft s
 
 test('prefers the form Raft built for the card, with its field names', () => {
   const card = questionCard({ id: 'M2', raw: { actionMetadata: JSON.stringify({ action, state: 'prepared', confirmationVersion: 1,
-    card: { title: 'Two questions', forms: { answer: { title: 'Answer', submitLabel: 'Send answers', fields: [
+    presentation: { card: { title: 'Two questions', forms: { answer: { title: 'Answer', submitLabel: 'Send answers', fields: [
       { type: 'Choice', name: 'q_window', label: 'Which window?', required: true, multiple: false, options: [{ value: 'tue', label: 'Tue' }], },
-    ] } } } }) } });
+    ] } } } } }) } });
   assert.ok(card);
   assert.equal(card.title, 'Two questions');
   assert.equal(card.form.submitLabel, 'Send answers');

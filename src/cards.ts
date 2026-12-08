@@ -59,7 +59,7 @@ export function questionCard(message: { id: string; raw?: unknown }): QuestionCa
     messageId: message.id,
     state: text(metadata.state) ?? 'prepared',
     confirmationVersion: count(metadata.confirmationVersion) ?? 0,
-    title: text(record(metadata.card)?.title) ?? form.title,
+    title: text(cardSpec(metadata)?.title) ?? form.title,
     ...(text(action.reason) ? { reason: text(action.reason) } : {}),
     ...(text(metadata.expiresAt) ? { expiresAt: text(metadata.expiresAt) } : {}),
     addressee: addressee?.kind === 'user' && userId ? { kind: 'user', userId, handle: text(addressee.handle) ?? '' } : { kind: 'anyone' },
@@ -69,9 +69,14 @@ export function questionCard(message: { id: string; raw?: unknown }): QuestionCa
   };
 }
 
+/** Raft web reads the card from `metadata.presentation.card` (action-card.v1). */
+function cardSpec(metadata: Record<string, unknown>): Record<string, unknown> | null {
+  return record(record(metadata.presentation)?.card) ?? record(metadata.card);
+}
+
 /** The form Raft built for the card (action-card.v1 `forms`): the exact fields and names it expects back. */
 function cardForm(metadata: Record<string, unknown>): CardForm | null {
-  const forms = record(record(metadata.card)?.forms);
+  const forms = record(cardSpec(metadata)?.forms);
   for (const value of Object.values(forms ?? {})) {
     const form = record(value);
     const fields = Array.isArray(form?.fields) ? form.fields.map(field).filter((item): item is CardField => item !== null) : [];
