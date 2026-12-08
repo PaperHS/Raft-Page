@@ -13,7 +13,8 @@ export type CardField =
       minItems?: number; maxItems?: number; options: ChoiceOption[]; other?: { label: string; placeholder?: string; maxLength: number } }
   | { type: 'TextInput' | 'TextArea'; name: string; label: string; description?: string; placeholder?: string; required: boolean; maxLength: number };
 
-export interface CardForm { title: string; submitLabel: string; description?: string; fields: CardField[] }
+/** `id` is the card's form key; Raft takes the answer as { id, values }. */
+export interface CardForm { id: string; title: string; submitLabel: string; description?: string; fields: CardField[] }
 
 export interface QuestionCard {
   messageId: string;
@@ -49,6 +50,9 @@ const plain = (value: unknown): string | undefined => typeof value === 'string' 
  * Card text is either a string or Raft's localized text: { key, text: { en, zh-cn, … }, params } with {name}
  * placeholders and {{ }} for a literal brace (action-card.v1). Picks the reader's language, else English.
  */
+/** Names for people and agents named in card text by ID; set while a card is read. */
+let entityName: (id: string) => string | undefined = () => undefined;
+
 export function localized(value: unknown, language = currentLanguage()): string | undefined {
   if (typeof value === 'string') return plain(value);
   const entry = record(value);
@@ -65,7 +69,9 @@ export function localized(value: unknown, language = currentLanguage()): string 
     if (!name) return match[0];
     const param = params[name];
     if (typeof param === 'string' || typeof param === 'number') return String(param);
-    return plain(record(param)?.fallback) ?? match;
+    const entity = record(param);
+    const id = plain(entity?.id);
+    return (id && entityName(id)) ?? plain(entity?.fallback) ?? match;
   });
   return plain(out);
 }
@@ -79,7 +85,12 @@ const text = (value: unknown): string | undefined => localized(value);
 const count = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
 /** The question card on a message, or null when the message carries none (or another kind of action card). */
-export function questionCard(message: { id: string; raw?: unknown }): QuestionCard | null {
+export function questionCard(message: { id: string; raw?: unknown }, names?: (id: string) => string | undefined): QuestionCard | null {
+  entityName = names ?? (() => undefined);
+  try { return readCard(message); } finally { entityName = () => undefined; }
+}
+
+function readCard(message: { id: string; raw?: unknown }): QuestionCard | null {
   const raw = record(message.raw);
   const metadata = record(raw?.actionMetadata ?? record(raw?.metadata)?.actionMetadata);
   const action = record(metadata?.action);
@@ -110,11 +121,11 @@ function cardSpec(metadata: Record<string, unknown>): Record<string, unknown> | 
 /** The form Raft built for the card (action-card.v1 `forms`): the exact fields and names it expects back. */
 function cardForm(metadata: Record<string, unknown>): CardForm | null {
   const forms = record(cardSpec(metadata)?.forms);
-  for (const value of Object.values(forms ?? {})) {
+  for (const [id, value] of Object.entries(forms ?? {})) {
     const form = record(value);
     const fields = Array.isArray(form?.fields) ? form.fields.map(field).filter((item): item is CardField => item !== null) : [];
     if (form && fields.length && fields.length === (form.fields as unknown[]).length) {
-      return { title: text(form.title) ?? 'Question', submitLabel: text(form.submitLabel) ?? 'Answer',
+      return { id, title: text(form.title) ?? 'Question', submitLabel: text(form.submitLabel) ?? 'Answer',
         ...(text(form.description) ? { description: text(form.description) } : {}), fields };
     }
   }
@@ -180,7 +191,7 @@ function questionsForm(action: Record<string, unknown>): CardForm | null {
       ...(options.length > 1 ? { other: { label: 'Other…', ...(text(other?.placeholder) ? { placeholder: text(other?.placeholder) } : {}),
         maxLength: count(other?.maxLength) ?? 500 } } : {}) });
   }
-  return fields.length ? { title: 'Question', submitLabel: 'Answer', fields } : null;
+  return fields.length ? { id: 'answer', title: 'Question', submitLabel: 'Answer', fields } : null;
 }
 
 /** A one-option question is a confirm button: pressing it is the answer. */

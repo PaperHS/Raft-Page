@@ -87,9 +87,18 @@ test('card text in Raft localized form picks the reader language and fills place
     ] } } } } } } });
   assert.ok(card);
   assert.equal(card.title, 'Question from Sam');
+  assert.equal(card.form.id, 'answer', 'the form key goes back with the answer');
   assert.equal(card.form.submitLabel, 'Send');
   const field = card.form.fields[0];
   assert.ok(field.type === 'Choice');
   assert.equal(field.label, 'Looks right?');
   assert.deepEqual(field.options.map(option => option.label), ['Yes', 'No']);
+});
+
+test('an agent named in card text by ID shows its name', async () => {
+  const card = questionCard({ id: 'M10', raw: { actionMetadata: { action, state: 'prepared', presentation: { card: { title: 'Q', forms: { reply: {
+    title: 'Answer', submitLabel: 'Send', description: { key: 'k.d', text: { en: '{agent} will see your answers.' }, params: { agent: { kind: 'agent', id: 'B67B93D3-0000', fallback: 'b67b93d3' } } },
+    fields: [{ type: 'TextArea', name: 'notes', label: 'Notes', maxLength: 100 }] } } } } } } }, id => id.toLowerCase() === 'b67b93d3-0000' ? 'Sam' : undefined);
+  assert.equal(card?.form.id, 'reply');
+  assert.equal(card?.form.description, 'Sam will see your answers.');
 });

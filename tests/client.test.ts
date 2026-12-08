@@ -510,19 +510,19 @@ test("an agent is added to an existing channel the way the web app does it", asy
 
 test("a question card is answered the way the web app does it", async () => {
   const h = harness([{ status: 200, json: { messageId: "m1", metadata: { state: "executed", executedByUserName: "paperhs" } } }]);
-  const metadata = await h.client.answerCard("m1", 2, { window: { selected: ["tue"] } });
+  const metadata = await h.client.answerCard("m1", 2, { id: "answer", values: { window: { selected: ["tue"] } } });
   assert.equal(metadata?.executedByUserName, "paperhs");
   assert.equal(h.requests[0].method, "POST");
   assert.match(h.requests[0].url, /\/api\/actions\/m1\/execute$/);
-  assert.deepEqual(h.requests[0].body, { expectedState: "prepared", expectedConfirmationVersion: 2, form: { window: { selected: ["tue"] } } });
+  assert.deepEqual(h.requests[0].body, { expectedState: "prepared", expectedConfirmationVersion: 2, form: { id: "answer", values: { window: { selected: ["tue"] } } } });
 });
 
 test("a refused request shows Raft's error code, not the body", async () => {
   const h = harness([{ status: 400, json: { code: "INVALID_FORM", message: "secret details" } }]);
-  await assert.rejects(h.client.answerCard("m1", 1, {}), (error: Error) => error.message.includes("INVALID_FORM") && !error.message.includes("secret"));
+  await assert.rejects(h.client.answerCard("m1", 1, { id: "answer", values: {} }), (error: Error) => error.message.includes("INVALID_FORM") && !error.message.includes("secret"));
 });
 
 test("a refused answer shows Raft's error code and its short sentence, like Raft web", async () => {
   const h = harness([{ status: 400, json: { errorCode: "FORM_INVALID", error: "The answer does not fit the card." } }]);
-  await assert.rejects(h.client.answerCard("m1", 1, {}), (error: Error) => error.message.includes("FORM_INVALID") && error.message.includes("does not fit"));
+  await assert.rejects(h.client.answerCard("m1", 1, { id: "answer", values: {} }), (error: Error) => error.message.includes("FORM_INVALID") && error.message.includes("does not fit"));
 });

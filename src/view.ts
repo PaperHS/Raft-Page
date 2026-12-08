@@ -1096,7 +1096,10 @@ export class RaftView extends ItemView {
       });
     }
     if (attachments.length) this.renderAttachments(main, attachments, token);
-    const question = questionCard(message);
+    const question = questionCard(message, id => {
+      const member = this.members.find(item => item.id.toLowerCase() === id.toLowerCase());
+      return member ? (member.displayName || member.name) : undefined;
+    });
     if (question) this.renderQuestionCard(main, question, token);
     for (const proposal of proposals) this.renderProposal(main, proposal, token);
     for (const entry of this.plugin.undoable(message.id)) {
@@ -1285,7 +1288,7 @@ export class RaftView extends ItemView {
       if (Object.keys(found).length) return;
       button.disabled = true;
       button.setText('Sending…');
-      void this.plugin.client.answerCard(card.messageId, card.confirmationVersion, payload(form, values)).then(metadata => {
+      void this.plugin.client.answerCard(card.messageId, card.confirmationVersion, { id: form.id, values: payload(form, values) }).then(metadata => {
         if (!this.isCurrent(token)) return;
         const raw = (metadata?.executedByUserName ? metadata : null) as Record<string, unknown> | null;
         box.empty();
@@ -1323,8 +1326,10 @@ export class RaftView extends ItemView {
       const options = item.other ? [...item.options, { value: OTHER, label: item.other.label }] : item.options;
       let otherInput: HTMLInputElement | null = null;
       for (const option of options) {
-        const row = wrap.createEl('label', { cls: 'raft-question-option' });
+        // The whole row picks the option, not only the box (paperhs a1bef3f8).
+        const row = wrap.createDiv({ cls: 'raft-question-option' });
         const input = row.createEl('input', { attr: { type: item.multiple ? 'checkbox' : 'radio', name: group, value: option.value } });
+        row.addEventListener('click', event => { if (event.target !== input) input.click(); });
         const label = row.createDiv({ cls: 'raft-question-option-text' });
         label.createSpan({ text: option.label });
         if ('description' in option && option.description) label.createDiv({ cls: 'raft-caption', text: option.description });

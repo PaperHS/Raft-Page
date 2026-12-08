@@ -612,9 +612,10 @@ export class RaftClient {
 
   /**
    * Answers a question card (or commits another action card) the way Raft web does. Raft refuses it when the card
-   * changed since it was read (expectedConfirmationVersion) or was already answered. Returns the card's new metadata.
+   * changed since it was read (expectedConfirmationVersion) or was already answered. `form` is { id, values }:
+   * the card's form key and the answers by field name. Returns the card's new metadata.
    */
-  async answerCard(messageId: string, confirmationVersion: number | undefined, form: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  async answerCard(messageId: string, confirmationVersion: number | undefined, form: { id: string; values: Record<string, unknown> }): Promise<Record<string, unknown> | null> {
     const id = encodeURIComponent(requiredInput(messageId, "message ID"));
     const payload = await this.authenticated("POST", `/api/actions/${id}/execute`,
       { expectedState: "prepared", ...(confirmationVersion !== undefined ? { expectedConfirmationVersion: confirmationVersion } : {}), form });

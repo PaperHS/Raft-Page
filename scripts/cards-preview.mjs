@@ -81,7 +81,7 @@ const mock = createServer(async (req, res) => {
   if (url.pathname === '/api/attachments/urls') return json({ urls: body.attachmentIds.map(id => ({ id, url: `/files/${id}.jpg` })) });
   if (url.pathname.includes('/threads')) { res.statusCode = 404; return json({ error: 'not found' }); }
   const exec = /^\/api\/actions\/(\w+)\/execute$/.exec(url.pathname);
-  if (exec) { executed.push({ id: exec[1], body }); return json({ messageId: exec[1], metadata: { state: 'executed', executedByUserName: 'Maya', executedAt: new Date().toISOString() } }); }
+  if (exec) { if (!body.form || typeof body.form.id !== 'string' || typeof body.form.values !== 'object' || Object.keys(body.form).length !== 2) { res.statusCode = 400; return json({ errorCode: 'INVALID_FORM_SUBMISSION', error: 'form must be { id: string, values: object } with no other keys' }); } executed.push({ id: exec[1], body }); return json({ messageId: exec[1], metadata: { state: 'executed', executedByUserName: 'Maya', executedAt: new Date().toISOString() } }); }
   if (url.pathname.startsWith('/api/messages/channel/')) {
     const channel = decodeURIComponent(url.pathname.split('/').pop());
     const after = Number(url.searchParams.get('after') || 0);
