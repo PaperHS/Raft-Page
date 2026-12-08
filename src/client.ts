@@ -614,10 +614,10 @@ export class RaftClient {
    * Answers a question card (or commits another action card) the way Raft web does. Raft refuses it when the card
    * changed since it was read (expectedConfirmationVersion) or was already answered. Returns the card's new metadata.
    */
-  async answerCard(messageId: string, confirmationVersion: number, form: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  async answerCard(messageId: string, confirmationVersion: number | undefined, form: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const id = encodeURIComponent(requiredInput(messageId, "message ID"));
     const payload = await this.authenticated("POST", `/api/actions/${id}/execute`,
-      { expectedState: "prepared", expectedConfirmationVersion: confirmationVersion, form });
+      { expectedState: "prepared", ...(confirmationVersion !== undefined ? { expectedConfirmationVersion: confirmationVersion } : {}), form });
     const metadata = payload && typeof payload === "object" ? (payload as Record<string, unknown>).metadata : null;
     return metadata && typeof metadata === "object" ? metadata as Record<string, unknown> : null;
   }
@@ -735,8 +735,12 @@ export class RaftClient {
       // Only an error code (letters, digits, _ .) is shown; never the rest of the response body.
       let body: Record<string, unknown> | null = null;
       try { body = object(response.json) ?? null; } catch { body = null; }
-      const code = [body?.code, object(body?.error)?.code, body?.error].find(value => typeof value === "string" && /^[A-Za-z0-9_.]{2,64}$/.test(value));
-      throw new RaftClientError("HTTP_ERROR", `Raft request failed (HTTP ${response.status}${code ? `, ${code}` : ""}).`, response.status);
+      const code = [body?.errorCode, body?.code, object(body?.error)?.code].find(value => typeof value === "string" && /^[A-Za-z0-9_.]{2,64}$/.test(value));
+      // A refused card answer (4xx from /api/actions/…) shows Raft's short sentence, as Raft web does. Every
+      // other response body stays hidden: it may carry request details.
+      const cardRefusal = response.status >= 400 && response.status < 500 && /\/api\/actions\/[^/]+\/execute$/.test(request.url);
+      const said = cardRefusal && typeof body?.error === "string" && body.error.length <= 200 && !/[\r\n]/.test(body.error) ? body.error : undefined;
+      throw new RaftClientError("HTTP_ERROR", `Raft request failed (HTTP ${response.status}${code ? `, ${code}` : ""})${said ? `: ${said}` : "."}`, response.status);
     }
     const envelope = object(response.json);
     if (envelope && (envelope.success === false || envelope.error != null)) return schemaError();

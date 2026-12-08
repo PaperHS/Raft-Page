@@ -18,7 +18,8 @@ export interface CardForm { title: string; submitLabel: string; description?: st
 export interface QuestionCard {
   messageId: string;
   state: CardState;
-  confirmationVersion: number;
+  /** As Raft sent it; sent back unchanged (left out when Raft sent none, as Raft web does). */
+  confirmationVersion?: number;
   title: string;
   reason?: string;
   expiresAt?: string;
@@ -42,7 +43,39 @@ function record(value: unknown): Record<string, unknown> | null {
   }
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
-const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
+const plain = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
+
+/**
+ * Card text is either a string or Raft's localized text: { key, text: { en, zh-cn, … }, params } with {name}
+ * placeholders and {{ }} for a literal brace (action-card.v1). Picks the reader's language, else English.
+ */
+export function localized(value: unknown, language = currentLanguage()): string | undefined {
+  if (typeof value === 'string') return plain(value);
+  const entry = record(value);
+  const texts = record(entry?.text);
+  if (!texts) return undefined;
+  const lang = language.toLowerCase();
+  const base = lang.split('-')[0];
+  const pick = [lang, base, ...Object.keys(texts).filter(key => key.split('-')[0] === base), 'en']
+    .map(key => texts[key]).find(candidate => typeof candidate === 'string' && candidate.trim()) as string | undefined;
+  const template = pick ?? Object.values(texts).find(candidate => typeof candidate === 'string') as string | undefined;
+  if (!template) return undefined;
+  const params = record(entry?.params) ?? {};
+  const out = template.replace(/\{\{|\}\}|\{([a-zA-Z][a-zA-Z0-9_]{0,31})\}/g, (match, name: string | undefined) => {
+    if (!name) return match[0];
+    const param = params[name];
+    if (typeof param === 'string' || typeof param === 'number') return String(param);
+    return plain(record(param)?.fallback) ?? match;
+  });
+  return plain(out);
+}
+
+function currentLanguage(): string {
+  const nav = (globalThis as { navigator?: { language?: string } }).navigator;
+  return nav?.language || 'en';
+}
+
+const text = (value: unknown): string | undefined => localized(value);
 const count = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
 /** The question card on a message, or null when the message carries none (or another kind of action card). */
@@ -58,7 +91,7 @@ export function questionCard(message: { id: string; raw?: unknown }): QuestionCa
   return {
     messageId: message.id,
     state: text(metadata.state) ?? 'prepared',
-    confirmationVersion: count(metadata.confirmationVersion) ?? 0,
+    ...(count(metadata.confirmationVersion) !== undefined ? { confirmationVersion: count(metadata.confirmationVersion) } : {}),
     title: text(cardSpec(metadata)?.title) ?? form.title,
     ...(text(action.reason) ? { reason: text(action.reason) } : {}),
     ...(text(metadata.expiresAt) ? { expiresAt: text(metadata.expiresAt) } : {}),

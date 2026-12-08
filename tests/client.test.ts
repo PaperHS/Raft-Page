@@ -521,3 +521,8 @@ test("a refused request shows Raft's error code, not the body", async () => {
   const h = harness([{ status: 400, json: { code: "INVALID_FORM", message: "secret details" } }]);
   await assert.rejects(h.client.answerCard("m1", 1, {}), (error: Error) => error.message.includes("INVALID_FORM") && !error.message.includes("secret"));
 });
+
+test("a refused answer shows Raft's error code and its short sentence, like Raft web", async () => {
+  const h = harness([{ status: 400, json: { errorCode: "FORM_INVALID", error: "The answer does not fit the card." } }]);
+  await assert.rejects(h.client.answerCard("m1", 1, {}), (error: Error) => error.message.includes("FORM_INVALID") && error.message.includes("does not fit"));
+});

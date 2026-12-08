@@ -71,3 +71,25 @@ test('the answer summary uses option labels and the Other… text', async () => 
   assert.deepEqual(answerSummary(card.form, { window: { selected: ['tue'] }, notes: '' }), [['Which window?', 'Tue']]);
   assert.deepEqual(answerSummary(card.form, { window: { selected: [OTHER], other: 'Thu' }, notes: 'ok' }), [['Which window?', 'Thu'], ['Anything else?', 'ok']]);
 });
+
+test('card text in Raft localized form picks the reader language and fills placeholders', async () => {
+  const { localized } = await import('../src/cards');
+  const t = { key: 'actionCard.q', text: { en: 'Answer {who}', 'zh-cn': '回答 {who} 的问题 {{x}}' }, params: { who: { kind: 'agent', id: 'a', fallback: 'Sam' } } };
+  assert.equal(localized(t, 'zh-CN'), '回答 Sam 的问题 {x}');
+  assert.equal(localized(t, 'fr'), 'Answer Sam');
+  assert.equal(localized('plain'), 'plain');
+  const card = questionCard({ id: 'M9', raw: { actionMetadata: { action, state: 'prepared', confirmationVersion: 2, presentation: { card: {
+    title: { key: 'k.t', text: { en: 'Question from Sam' } },
+    forms: { answer: { title: { key: 'k.f', text: { en: 'Answer' } }, submitLabel: { key: 'k.s', text: { en: 'Send' } }, fields: [
+      { type: 'Choice', name: 'looks', label: { key: 'k.l', text: { en: 'Looks right?' } }, multiple: false,
+        options: [{ value: 'ok', label: { key: 'k.o1', text: { en: 'Yes' } } }, { value: 'issue', label: { key: 'k.o2', text: { en: 'No' } } }],
+        other: { label: { key: 'k.other', text: { en: 'Other…' } }, maxLength: 200 } },
+    ] } } } } } } });
+  assert.ok(card);
+  assert.equal(card.title, 'Question from Sam');
+  assert.equal(card.form.submitLabel, 'Send');
+  const field = card.form.fields[0];
+  assert.ok(field.type === 'Choice');
+  assert.equal(field.label, 'Looks right?');
+  assert.deepEqual(field.options.map(option => option.label), ['Yes', 'No']);
+});
